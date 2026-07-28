@@ -1,8 +1,16 @@
-import sys
-import os
-import subprocess
-import datetime
 from modules.voice import speak
+from modules.apps import (
+    open_calculator,
+    open_notepad,
+    open_chrome,
+    open_vscode,
+    open_explorer,
+)
+from modules.system import (
+    tell_time,
+    sleep_jarvis,
+    shutdown_jarvis,
+)
 
 
 def process_command(command):
@@ -10,36 +18,35 @@ def process_command(command):
     command = command.lower()
 
     if "calculator" in command:
-        speak("Opening Calculator")
-        os.system("start calc")
+        open_calculator()
 
     elif "notepad" in command:
-        speak("Opening Notepad")
-        os.system("start notepad")
+        open_notepad()
 
     elif "chrome" in command:
-        speak("Opening Google Chrome")
-        os.system("start chrome")
+        open_chrome()
 
     elif "visual studio code" in command or "vs code" in command:
-        speak("Opening Visual Studio Code")
-        os.system("code")
+        open_vscode()
 
     elif "file explorer" in command or "explorer" in command:
-        speak("Opening File Explorer")
-        os.system("explorer")
+        open_explorer()
 
     elif "time" in command:
-        current_time = datetime.datetime.now().strftime("%I:%M %p")
-        speak(f"The time is {current_time}")
-        print(current_time)
-    elif "exit" in command or "goodbye" in command:
+        tell_time()
 
-        speak("Goodbye, Zaynn.")
 
-        print("Shutting down...")
-
-        sys.exit()
+    elif any(word in command for word in [
+    "shutdown",
+    "shut down",
+    "shut it down",
+    "power off",
+    "turn yourself off",
+    "cut down" ,
+    "turn it off" ,
+    ]):
+      return shutdown_jarvis()
 
     else:
         speak("Sorry, I don't know that command yet.")
+    return None
