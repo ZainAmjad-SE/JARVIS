@@ -1,12 +1,27 @@
+# Python
 __pycache__/
 *.pyc
+*.pyo
 
-recording.wav
-
-venv/
-
+# Secrets
 .env
 
-logs/
+# Audio recordings
+recording.wav
+*.wav
+*.mp3
 
+# Virtual environments
+venv/
+.venv/
+
+# Logs
+logs/
 *.log
+
+# VS Code
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

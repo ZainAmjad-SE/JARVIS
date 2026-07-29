@@ -1,4 +1,10 @@
+
+
+import json
+
+from modules.brain import ask_jarvis
 from modules.voice import speak
+
 from modules.apps import (
     open_calculator,
     open_notepad,
@@ -6,47 +12,109 @@ from modules.apps import (
     open_vscode,
     open_explorer,
 )
-from modules.system import (
-    tell_time,
-    sleep_jarvis,
-    shutdown_jarvis,
-)
+
+from modules.system import tell_time
+
+
+def execute_tool(tool_name):
+
+    if tool_name == "open_calculator":
+        open_calculator()
+        return "Calculator opened."
+
+    elif tool_name == "open_notepad":
+        open_notepad()
+        return "Notepad opened."
+
+    elif tool_name == "open_chrome":
+        open_chrome()
+        return "Chrome opened."
+
+    elif tool_name == "open_vscode":
+        open_vscode()
+        return "Visual Studio Code opened."
+
+    elif tool_name == "open_explorer":
+        open_explorer()
+        return "File Explorer opened."
+
+    elif tool_name == "tell_time":
+        tell_time()
+        return "Time provided."
+
+    else:
+        print(f"⚠️ Unknown tool: {tool_name}")
+        return "Unknown tool."
 
 
 def process_command(command):
 
-    command = command.lower()
+    print(f"🧠 Thinking...")
 
-    if "calculator" in command:
-        open_calculator()
+    result = ask_jarvis(command)
 
-    elif "notepad" in command:
-        open_notepad()
+    # =====================================================
+    # NORMAL AI RESPONSE
+    # =====================================================
 
-    elif "chrome" in command:
-        open_chrome()
+    if result["type"] == "response":
 
-    elif "visual studio code" in command or "vs code" in command:
-        open_vscode()
+        reply = result["content"]
 
-    elif "file explorer" in command or "explorer" in command:
-        open_explorer()
+        print(f"🤖 {reply}")
+        speak(reply)
 
-    elif "time" in command:
-        tell_time()
+        return None
 
+    # =====================================================
+    # TOOL CALL
+    # =====================================================
 
-    elif any(word in command for word in [
-    "shutdown",
-    "shut down",
-    "shut it down",
-    "power off",
-    "turn yourself off",
-    "cut down" ,
-    "turn it off" ,
-    ]):
-      return shutdown_jarvis()
+    if result["type"] == "tool_call":
 
-    else:
-        speak("Sorry, I don't know that command yet.")
-    return None
+        for tool_call in result["tool_calls"]:
+
+            tool_name = tool_call.function.name
+
+            print(f"🛠️ Tool selected: {tool_name}")
+
+            tool_result = execute_tool(tool_name)
+
+            # Tell the AI what happened
+            tool_message = {
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": tool_result
+            }
+
+            from modules.brain import conversation
+
+            conversation.append(tool_message)
+
+        # Ask the AI for a natural response after the action
+        from modules.brain import client, conversation, tools
+
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=conversation,
+            tools=tools,
+            tool_choice="auto",
+            temperature=0.4,
+            max_tokens=100
+        )
+
+        message = response.choices[0].message
+
+        if message.content:
+
+            reply = message.content.strip()
+
+            conversation.append({
+                "role": "assistant",
+                "content": reply
+            })
+
+            print(f"🤖 {reply}")
+            speak(reply)
+
+        return None

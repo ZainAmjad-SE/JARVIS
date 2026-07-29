@@ -1,17 +1,15 @@
-import whisper
-import sounddevice as sd
+import time
+import queue
 import numpy as np
-wake_model = whisper.load_model("tiny")
+import sounddevice as sd
+from openwakeword.model import Model
 
-WAKE_WORDS = [
-    "hey jarvis",
-    "wake up jarvis",
-    "jarvis",
-    "hello jarvis",
-    "okay jarvis",
-    "ok jarvis",
-    "yo jarvis",
-]
+
+SAMPLE_RATE = 16000
+FRAME_SIZE = 1280
+
+THRESHOLD = 0.35
+COOLDOWN_SECONDS = 0.5
 
 
 def detect_wake_word():
@@ -19,37 +17,81 @@ def detect_wake_word():
     print("🌙 Sleeping...")
     print("🎤 Waiting for wake word...")
 
-    sample_rate = 16000
+    # Fresh model every time JARVIS goes to sleep
+    model = Model(
+        wakeword_models=["hey_jarvis"]
+    )
 
-    while True:
+    audio_queue = queue.Queue(maxsize=20)
 
-        recording = sd.rec(
-            int(2 * sample_rate),
-            samplerate=sample_rate,
-            channels=1,
-            dtype="float32"
-        )
+    def audio_callback(indata, frames, time_info, status):
 
-        sd.wait()
+        if status:
+            print(f"\n⚠️ Audio status: {status}")
 
-        audio = recording.flatten()
+        try:
+            audio_queue.put_nowait(indata.copy())
 
-        result = wake_model.transcribe(
-            audio,
-            language="en"
-        )
+        except queue.Full:
 
-        text = result["text"].lower().strip()
+            try:
+                audio_queue.get_nowait()
+            except queue.Empty:
+                pass
 
-        print("Heard:", text)
+            try:
+                audio_queue.put_nowait(indata.copy())
+            except queue.Full:
+                pass
 
-        if (
-            "jar" in text
-            or "jarvis" in text
-            or "jarway" in text
-            or "jarways" in text
-            or "jervis" in text
-        ):
-            print("🟢 Wake detected!")
-            return
+    stream = sd.InputStream(
+        samplerate=SAMPLE_RATE,
+        blocksize=FRAME_SIZE,
+        channels=1,
+        dtype="int16",
+        callback=audio_callback,
+    )
+
+    try:
+
+        stream.start()
+
+        while True:
+
+            try:
+                audio = audio_queue.get(timeout=2)
+
+            except queue.Empty:
+                continue
+
+            audio = audio.flatten()
+
+            prediction = model.predict(audio)
+
+            score = prediction["hey_jarvis"]
+
+            if score >= THRESHOLD:
+
+                print(f"Wake score: {score:.3f}")
+                print("🟢 Wake detected!")
+
+                return
+
+    finally:
+
+        print("🔴 Closing wake detector...")
+
+        try:
+            stream.stop()
+        except Exception:
+            pass
+
+        try:
+            stream.close()
+        except Exception:
+            pass
+
+        del model
+
+        time.sleep(COOLDOWN_SECONDS)
         
