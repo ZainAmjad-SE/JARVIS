@@ -1,60 +1,159 @@
-
-
 import json
 
-from modules.brain import ask_jarvis
-from modules.voice import speak
-
-from modules.apps import (
-    open_calculator,
-    open_notepad,
-    open_chrome,
-    open_vscode,
-    open_explorer,
+from modules.brain import (
+    ask_jarvis,
+    create_chat_completion,
+    conversation,
+    tools,
 )
-
+from modules.media import (
+    search_youtube,
+    play_spotify
+)
+from modules.system import (
+    tell_time,
+    pause_media,
+    next_track,
+    previous_track,
+)
+from modules.battery import get_battery_percentage
+from modules.voice import speak
+from modules.apps import open_application
+from modules.close_apps import close_application
 from modules.system import tell_time
+from groq import RateLimitError
+from modules.memory import remember, recall
 
 
-def execute_tool(tool_name):
+# =====================================================
+# EXECUTE TOOL
+# =====================================================
 
-    if tool_name == "open_calculator":
-        open_calculator()
-        return "Calculator opened."
+def execute_tool(tool_name, arguments=None):
 
-    elif tool_name == "open_notepad":
-        open_notepad()
-        return "Notepad opened."
+    arguments = arguments or {}
 
-    elif tool_name == "open_chrome":
-        open_chrome()
-        return "Chrome opened."
+    if tool_name == "open_application":
 
-    elif tool_name == "open_vscode":
-        open_vscode()
-        return "Visual Studio Code opened."
+       app_name = arguments.get("app_name", "")
 
-    elif tool_name == "open_explorer":
-        open_explorer()
-        return "File Explorer opened."
+       success = open_application(app_name)
+
+       if success:
+
+         return (
+            f"SUCCESS: {app_name} was successfully opened. "
+            f"Tell the user it is open."
+         )
+
+       return (
+        f"FAILURE: {app_name} could not be opened. "
+        f"Do NOT claim that it was opened."
+       )
+
+    elif tool_name == "close_application":
+
+        app_name = arguments.get("app_name", "")
+
+        success = close_application(app_name)
+
+        if success:
+
+           return (
+           f"SUCCESS: {app_name} was successfully closed. "
+           f"Tell the user it is closed."
+           )
+
+        return (
+        f"FAILURE: {app_name} was NOT closed. "
+        f"It may not be running or its window could not be closed. "
+        f"Do NOT claim that it was closed."
+         )
+
+    elif tool_name == "search_youtube":
+
+         query = arguments.get("query", "")
+
+         success = search_youtube(query)
+
+         if success:
+           return "YouTube opened."
+
+         return "Failed to open YouTube."
+
+    elif tool_name == "play_spotify":
+
+         query = arguments.get("query", "")
+
+         success = play_spotify(query)
+
+         if success:
+            return "Spotify opened."
+
+         return "Failed to open Spotify."
+
+    elif tool_name == "pause_media":
+
+         pause_media()
+         return "Media toggled."
+
+
+    elif tool_name == "next_track":
+
+         next_track()
+         return "Skipped."
+
+
+    elif tool_name == "previous_track":
+
+      previous_track()
+      return "Previous track."
 
     elif tool_name == "tell_time":
+
         tell_time()
         return "Time provided."
+    elif tool_name == "get_battery_percentage":
+
+        return get_battery_percentage()
+
+    elif tool_name == "remember_information":
+
+        remember(
+        arguments["key"],
+        arguments["value"]
+        )
+
+        return "Information remembered."
+
+
+    elif tool_name == "recall_information":
+
+       value = recall(arguments["key"])
+
+       if value:
+          return value
+
+       return "I don't remember that yet."
 
     else:
+
         print(f"⚠️ Unknown tool: {tool_name}")
         return "Unknown tool."
 
 
+# =====================================================
+# PROCESS COMMAND
+# =====================================================
+
 def process_command(command):
 
-    print(f"🧠 Thinking...")
+    print("🧠 Thinking...")
 
     result = ask_jarvis(command)
 
     # =====================================================
-    # NORMAL AI RESPONSE
+    # NORMAL RESPONSE
     # =====================================================
 
     if result["type"] == "response":
@@ -64,7 +163,7 @@ def process_command(command):
         print(f"🤖 {reply}")
         speak(reply)
 
-        return None
+        return
 
     # =====================================================
     # TOOL CALL
@@ -76,38 +175,63 @@ def process_command(command):
 
             tool_name = tool_call.function.name
 
+            arguments = json.loads(tool_call.function.arguments)
+
             print(f"🛠️ Tool selected: {tool_name}")
+            print(f"📦 Arguments: {arguments}")
 
-            tool_result = execute_tool(tool_name)
+            tool_result = execute_tool(tool_name, arguments)
 
-            # Tell the AI what happened
             tool_message = {
                 "role": "tool",
                 "tool_call_id": tool_call.id,
                 "content": tool_result
             }
 
-            from modules.brain import conversation
-
             conversation.append(tool_message)
 
-        # Ask the AI for a natural response after the action
-        from modules.brain import client, conversation, tools
+            # Ask Groq for a natural follow-up response
+        try:
 
-        response = client.chat.completions.create(
+            response = create_chat_completion(
             model="llama-3.3-70b-versatile",
             messages=conversation,
             tools=tools,
             tool_choice="auto",
             temperature=0.4,
-            max_tokens=100
-        )
+            max_tokens=60
+            )
 
+        except Exception as e:
+
+            print(f"⚠️ Groq follow-up error: {e}")
+
+            reply = "The action was completed, Sir."
+
+            print(f"🤖 {reply}")
+            speak(reply)
+
+            conversation.append({
+                "role": "assistant",
+                "content": reply
+            })
+
+            return
+
+
+        # Get Groq's actual response
         message = response.choices[0].message
 
+
+        # Never allow raw function-call syntax to reach speech
         if message.content:
 
             reply = message.content.strip()
+
+            if "<function=" in reply or "</function>" in reply:
+
+                reply = "I couldn't complete that action, Sir."
+
 
             conversation.append({
                 "role": "assistant",
@@ -117,4 +241,14 @@ def process_command(command):
             print(f"🤖 {reply}")
             speak(reply)
 
-        return None
+        else:
+
+            reply = "Done, Sir."
+
+            conversation.append({
+                "role": "assistant",
+                "content": reply
+            })
+
+            print(f"🤖 {reply}")
+            speak(reply)

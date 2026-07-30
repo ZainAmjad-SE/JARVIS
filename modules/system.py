@@ -1,6 +1,7 @@
 import datetime
 import sys
 from modules.voice import speak
+import keyboard
 
 
 def tell_time():
@@ -19,3 +20,18 @@ def shutdown_jarvis():
     speak("Shutting down.")
     print("🔴 JARVIS OFF")
     sys.exit()
+
+
+def pause_media():
+
+    keyboard.send("play/pause media")
+
+
+def next_track():
+
+    keyboard.send("next track")
+
+
+def previous_track():
+
+    keyboard.send("previous track")

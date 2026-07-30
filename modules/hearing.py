@@ -28,7 +28,7 @@ BLOCK_SIZE = 1024
 load_dotenv()
 
 client = Groq(
-    api_key=os.getenv("GROQ_API_KEY")
+    api_key=os.getenv("GROQ_API_KEY_1")
 )
 
 

@@ -26,6 +26,10 @@ def detect_wake_word():
 
     def audio_callback(indata, frames, time_info, status):
 
+
+        print(".", end="", flush=True)
+
+
         if status:
             print(f"\n⚠️ Audio status: {status}")
 
@@ -55,6 +59,13 @@ def detect_wake_word():
     try:
 
         stream.start()
+
+
+
+        print("✅ Stream started")
+
+
+
 
         while True:
 
